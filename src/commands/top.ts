@@ -1,10 +1,9 @@
 import chalk from 'chalk';
 import { Command } from 'commander';
 
-import { DataFastClient } from '../client';
+import { ApiError, DataFastClient } from '../client';
 import { wantsJson } from '../utils/command';
 import {
-  autoIntervalForPeriod,
   DEFAULT_TIMEZONE,
   normalizePeriod,
   resolvePeriodRange
@@ -24,27 +23,61 @@ type TopOptions = {
   period: string;
   limit: string;
   timezone: string;
+  debug?: boolean;
 };
 
 type AggregatedTopRow = {
   name: string;
   visitors: number;
-  sessions: number;
   revenue: number;
+  sessions: number | null;
 };
 
-const TYPE_VIA_MAP: Record<TopType, string> = {
-  pages: 'page',
-  referrers: 'referrer',
-  countries: 'country',
-  devices: 'device'
+type TopQueryValue = string | number | boolean | null | undefined;
+type TopQuery = Record<string, TopQueryValue>;
+
+type TopTypeConfig = {
+  endpoint: string;
+  fields: string;
+  fetch: (client: DataFastClient, query: TopQuery) => Promise<unknown>;
+  getName: (row: Record<string, unknown>) => string | null;
 };
 
-const TYPE_FALLBACK_LABEL_KEY: Record<TopType, string> = {
-  pages: 'page',
-  referrers: 'referrer',
-  countries: 'country',
-  devices: 'device'
+const TOP_TYPE_CONFIG: Record<TopType, TopTypeConfig> = {
+  pages: {
+    endpoint: '/analytics/pages',
+    fields: 'hostname,path,visitors,revenue',
+    fetch: (client, query) => client.getPages(query),
+    getName: (row) => {
+      const path = asString(row.path);
+      const hostname = asString(row.hostname);
+
+      if (path && hostname && !path.startsWith('http://') && !path.startsWith('https://')) {
+        const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+        return `${hostname}${normalizedPath}`;
+      }
+
+      return path ?? asString(row.page) ?? asString(row.name);
+    }
+  },
+  referrers: {
+    endpoint: '/analytics/referrers',
+    fields: 'referrer,visitors,revenue',
+    fetch: (client, query) => client.getReferrers(query),
+    getName: (row) => asString(row.referrer) ?? asString(row.name)
+  },
+  countries: {
+    endpoint: '/analytics/countries',
+    fields: 'country,visitors,revenue',
+    fetch: (client, query) => client.getCountries(query),
+    getName: (row) => asString(row.country) ?? asString(row.name)
+  },
+  devices: {
+    endpoint: '/analytics/devices',
+    fields: 'device,visitors,revenue',
+    fetch: (client, query) => client.getDevices(query),
+    getName: (row) => asString(row.device) ?? asString(row.name)
+  }
 };
 
 export function registerTopCommand(program: Command): void {
@@ -55,6 +88,7 @@ export function registerTopCommand(program: Command): void {
     .option('--period <period>', '7d|30d|90d', '30d')
     .option('--limit <n>', 'Maximum results', '10')
     .option('--timezone <tz>', 'IANA timezone', DEFAULT_TIMEZONE)
+    .option('--debug', 'Include endpoint/query/raw response in output')
     .action(async (options: TopOptions, command: Command) => {
       const type = options.type;
       if (!['pages', 'referrers', 'countries', 'devices'].includes(type)) {
@@ -72,45 +106,69 @@ export function registerTopCommand(program: Command): void {
       }
 
       const range = resolvePeriodRange(period, options.timezone);
-      const interval = autoIntervalForPeriod(period);
+      const config = TOP_TYPE_CONFIG[type];
+      const query = {
+        fields: config.fields,
+        timezone: options.timezone,
+        limit,
+        ...range
+      };
 
       const client = new DataFastClient();
-      const response = await client.getTimeseries({
-        fields: 'name,visitors,sessions,revenue',
-        timezone: options.timezone,
-        interval,
-        via: TYPE_VIA_MAP[type],
-        ...range
-      });
+      let response: unknown;
+
+      try {
+        response = await config.fetch(client, query);
+      } catch (error) {
+        if (options.debug) {
+          console.error(chalk.dim(`[top:debug] endpoint=${config.endpoint}`));
+          console.error(chalk.dim(`[top:debug] query=${safeStringify(query)}`));
+
+          if (error instanceof ApiError) {
+            console.error(chalk.dim(`[top:debug] errorBody=${safeStringify(error.body)}`));
+          }
+        }
+
+        throw error;
+      }
 
       const rows = extractRows(response);
       const payload = unwrapDataObject(response);
 
-      const aggregated = aggregateRows(rows, TYPE_FALLBACK_LABEL_KEY[type]);
+      const aggregated = aggregateRows(rows, config.getName);
       const items = aggregated
         .sort((a, b) => {
-          if (b.sessions !== a.sessions) {
-            return b.sessions - a.sessions;
+          if (b.visitors !== a.visitors) {
+            return b.visitors - a.visitors;
           }
-          return b.visitors - a.visitors;
+          return b.revenue - a.revenue;
         })
         .slice(0, limit);
 
       if (wantsJson(command)) {
-        console.log(
-          JSON.stringify(
-            {
-              type,
-              period,
-              interval,
-              limit,
-              items
-            },
-            null,
-            2
-          )
-        );
+        const jsonPayload: Record<string, unknown> = {
+          type,
+          period,
+          limit,
+          endpoint: config.endpoint,
+          items
+        };
+
+        if (options.debug) {
+          jsonPayload.debug = {
+            query,
+            raw: response
+          };
+        }
+
+        console.log(JSON.stringify(jsonPayload, null, 2));
         return;
+      }
+
+      if (options.debug) {
+        console.error(chalk.dim(`[top:debug] endpoint=${config.endpoint}`));
+        console.error(chalk.dim(`[top:debug] query=${safeStringify(query)}`));
+        console.error(chalk.dim(`[top:debug] raw=${safeStringify(response)}`));
       }
 
       if (items.length === 0) {
@@ -119,16 +177,25 @@ export function registerTopCommand(program: Command): void {
       }
 
       const currency = String(payload.currency ?? 'EUR');
-      const table = makeTable(['#', 'Name', 'Visitors', 'Sessions', 'Revenue']);
+      const hasSessions = items.some((item) => item.sessions !== null);
+      const headers = hasSessions
+        ? ['#', 'Name', 'Visitors', 'Sessions', 'Revenue']
+        : ['#', 'Name', 'Visitors', 'Revenue'];
+      const table = makeTable(headers);
 
       items.forEach((item, index) => {
-        table.push([
+        const cells = [
           index + 1,
           item.name,
-          formatMetricValue('visitors', item.visitors),
-          formatMetricValue('sessions', item.sessions),
-          formatMetricValue('revenue', item.revenue, currency)
-        ]);
+          formatMetricValue('visitors', item.visitors)
+        ];
+
+        if (hasSessions) {
+          cells.push(formatMetricValue('sessions', item.sessions));
+        }
+
+        cells.push(formatMetricValue('revenue', item.revenue, currency));
+        table.push(cells);
       });
 
       console.log(chalk.bold(`Top ${type} (${period})`));
@@ -136,29 +203,57 @@ export function registerTopCommand(program: Command): void {
     });
 }
 
-function aggregateRows(rows: Record<string, unknown>[], fallbackKey: string): AggregatedTopRow[] {
+function aggregateRows(
+  rows: Record<string, unknown>[],
+  getName: (row: Record<string, unknown>) => string | null
+): AggregatedTopRow[] {
   const bucket = new Map<string, AggregatedTopRow>();
 
   for (const row of rows) {
-    const rawName = row.name ?? row[fallbackKey];
-    if (!rawName) {
+    const name = getName(row);
+    if (!name) {
       continue;
     }
 
-    const name = String(rawName);
     const current = bucket.get(name) ?? {
       name,
       visitors: 0,
-      sessions: 0,
-      revenue: 0
+      revenue: 0,
+      sessions: null
     };
 
-    current.visitors += toNumber(row.visitors) ?? 0;
-    current.sessions += toNumber(row.sessions) ?? 0;
-    current.revenue += toNumber(row.revenue) ?? 0;
+    const visitors = toNumber(row.visitors);
+    const sessions = toNumber(row.sessions);
+    const revenue = toNumber(row.revenue);
+
+    current.visitors += visitors ?? 0;
+    current.revenue += revenue ?? 0;
+
+    if (sessions !== null) {
+      current.sessions = (current.sessions ?? 0) + sessions;
+    }
 
     bucket.set(name, current);
   }
 
   return [...bucket.values()];
+}
+
+function asString(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const normalized = value.trim();
+    if (normalized.length > 0) {
+      return normalized;
+    }
+  }
+
+  return null;
+}
+
+function safeStringify(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '[unserializable]';
+  }
 }

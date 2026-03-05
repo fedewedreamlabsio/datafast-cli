@@ -113,13 +113,14 @@ datafast visitors dfa_visitor_123
 
 ### `datafast top [options]`
 
-Top pages, referrers, countries, or devices (derived from timeseries data).
+Top pages, referrers, countries, or devices (from dedicated analytics breakdown endpoints).
 
 Options:
 - `--type <pages|referrers|countries|devices>` (default: `pages`)
 - `--period <7d|30d|90d>` (default: `30d`)
 - `--limit <n>` (default: `10`)
 - `--timezone <tz>` (default: `Europe/Rome`)
+- `--debug` include endpoint/query/raw response in output
 
 Examples:
 
@@ -127,6 +128,7 @@ Examples:
 datafast top
 datafast top --type referrers --period 7d --limit 5
 datafast top --type countries --period 90d --json
+datafast top --type pages --period 30d --json --debug
 ```
 
 ## Development

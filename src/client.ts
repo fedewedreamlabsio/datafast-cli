@@ -34,6 +34,22 @@ export class DataFastClient {
     return this.request('GET', '/analytics/timeseries', { query });
   }
 
+  async getPages(query: QueryParams): Promise<unknown> {
+    return this.request('GET', '/analytics/pages', { query });
+  }
+
+  async getReferrers(query: QueryParams): Promise<unknown> {
+    return this.request('GET', '/analytics/referrers', { query });
+  }
+
+  async getCountries(query: QueryParams): Promise<unknown> {
+    return this.request('GET', '/analytics/countries', { query });
+  }
+
+  async getDevices(query: QueryParams): Promise<unknown> {
+    return this.request('GET', '/analytics/devices', { query });
+  }
+
   async getRealtime(): Promise<unknown> {
     return this.request('GET', '/analytics/realtime');
   }
