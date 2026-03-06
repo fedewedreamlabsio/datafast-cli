@@ -1,26 +1,38 @@
 # datafast CLI
 
-TypeScript CLI wrapper for the DataFast API (`https://datafa.st/api/v1`).
+TypeScript CLI for the [DataFast](https://datafa.st) analytics API. Built for terminals, scripts, and AI agents.
 
-Package name: `@wedreamlabs/datafast-cli`
+```
+$ datafast overview --period 7d
+
+DataFast Overview (7d, Europe/Rome)
+┌──────────────────────┬────────────┬────────────┐
+│ Metric               │ Value      │ Signal     │
+├──────────────────────┼────────────┼────────────┤
+│ Visitors             │ 5          │ ↑ positive │
+│ Sessions             │ 9          │ ↑ positive │
+│ Bounce Rate          │ 44.44%     │ → watch    │
+│ Avg Session Duration │ 9h 13m 42s │ ↑ positive │
+│ Revenue              │ $ 0.00     │ → neutral  │
+└──────────────────────┴────────────┴────────────┘
+```
+
+## Why
+
+DataFast has a clean API. This wraps it so you can check your analytics from the terminal — or hand it to an AI agent as a tool.
+
+We battle-tested this by pointing [MAF](https://github.com/fedewedreamlabsio/minimal-agent-framework) (our agent framework) at it and having it run a full site analysis autonomously. It found a bug. We fixed it. That's the point.
 
 ## Install
 
-### Local development
-
 ```bash
-npm install
-npm run build
-npm link
+# Clone and link globally
+git clone https://github.com/fedewedreamlabsio/datafast-cli.git
+cd datafast-cli
+npm install && npm run build && npm link
 ```
 
-Then run:
-
-```bash
-datafast --help
-```
-
-### Via npx
+Or run directly:
 
 ```bash
 npx @wedreamlabs/datafast-cli overview
@@ -28,113 +40,89 @@ npx @wedreamlabs/datafast-cli overview
 
 ## Auth
 
-`datafast` loads your bearer token in this order:
+Your DataFast API token is loaded in this order:
 
-1. `DATAFAST_API_KEY` environment variable (override)
-2. macOS Keychain entry:
-   - service: `datafast-api`
-   - account: `datafast`
-
-Set Keychain value:
+1. `DATAFAST_API_KEY` environment variable
+2. macOS Keychain (`service: datafast-api`, `account: datafast`)
 
 ```bash
+# Set via Keychain (recommended)
 security add-generic-password -a datafast -s datafast-api -w '<YOUR_TOKEN>' -U
 ```
 
-## Global options
-
-- `--json`: print raw JSON output for all commands
-
 ## Commands
 
-### `datafast overview [options]`
+### `datafast overview [--period 7d|30d|90d|all] [--fields visitors,sessions,revenue]`
 
-Site overview stats.
+Site overview with metrics, signals, and formatted values.
 
-Options:
-- `--period <today|yesterday|7d|30d|90d|all>` (default: `30d`)
-- `--timezone <tz>` (default: `Europe/Rome`)
-- `--fields <list>` comma-separated fields
+### `datafast timeseries [--period 7d] [--interval hour|day|week] [--fields visitors,sessions]`
 
-Examples:
+Time series with tables and sparkline charts. Supports filters: `--country`, `--device`, `--referrer`, `--page`, `--utm-source`, `--utm-medium`, `--utm-campaign`.
 
-```bash
-datafast overview
-datafast overview --period 7d --fields visitors,sessions,revenue,conversion_rate
-datafast overview --period all --json
-```
+### `datafast top [pages|referrers|countries|devices] [--period 30d] [--limit 10]`
 
-### `datafast timeseries [options]`
-
-Time series data with table + sparkline charts.
-
-Options:
-- `--period <today|yesterday|7d|30d|90d>` (default: `30d`)
-- `--interval <hour|day|week|month>` (auto-detected if omitted)
-- `--fields <list>` (default: `visitors,sessions`)
-- `--timezone <tz>` (default: `Europe/Rome`)
-- Filters:
-  - `--country`
-  - `--device`
-  - `--referrer`
-  - `--page`
-  - `--utm-source`
-  - `--utm-medium`
-  - `--utm-campaign`
-
-Examples:
-
-```bash
-datafast timeseries
-datafast timeseries --period today --fields visitors,sessions,revenue --interval hour
-datafast timeseries --period 7d --country IT --device mobile
-datafast timeseries --json
-```
+Top content, traffic sources, countries, or devices.
 
 ### `datafast live`
 
 Real-time visitor count.
 
-Example:
-
-```bash
-datafast live
-```
-
 ### `datafast visitors <id>`
 
 Details for a specific visitor.
 
-Example:
+## Global Options
 
-```bash
-datafast visitors dfa_visitor_123
+| Flag | Description |
+|------|-------------|
+| `--json` | Raw JSON output (pipe to `jq`, feed to agents) |
+| `--version` | Print version |
+| `--help` | Show help |
+
+## Agent Integration
+
+The `--json` flag makes every command agent-friendly. Here's what happened when we pointed MAF at it:
+
+```
+$ maf run --input "Run a full analytics report using the datafast CLI"
+
+Step 0: shell.exec → datafast overview --period 30d         ✅
+Step 1: shell.exec → datafast overview --period 7d          ✅
+Step 2: shell.exec → datafast top pages --limit 10          ✅
+Step 3: shell.exec → datafast top referrers --limit 10      ✅
+Step 4: shell.exec → datafast top countries                 ✅
+Step 5: shell.exec → datafast top devices                   ✅
+Step 6: shell.exec → datafast live                          ✅
+Step 7: shell.exec → datafast timeseries --period 7d        ✅
+Step 8: fs.write   → analytics-report.md                    ✅
+
+status=completed | 9 steps | 0 errors
 ```
 
-### `datafast top [options]`
+The agent ran 8 datafast commands, synthesized a 200-line analytics report, and caught a www/non-www canonicalization issue we'd missed. Full trace in JSONL.
 
-Top pages, referrers, countries, or devices (from dedicated analytics breakdown endpoints).
+## Error Handling
 
-Options:
-- `--type <pages|referrers|countries|devices>` (default: `pages`)
-- `--period <7d|30d|90d>` (default: `30d`)
-- `--limit <n>` (default: `10`)
-- `--timezone <tz>` (default: `Europe/Rome`)
-- `--debug` include endpoint/query/raw response in output
+- API errors show the actual message (not `[object Object]` — [we fixed that](https://github.com/fedewedreamlabsio/datafast-cli/pull/3))
+- Auth failures print clear Keychain/env var instructions
+- Network errors (timeout, refused, DNS) get friendly messages
+- Empty data shows a message instead of crashing
 
-Examples:
+## Tests
 
 ```bash
-datafast top
-datafast top --type referrers --period 7d --limit 5
-datafast top --type countries --period 90d --json
-datafast top --type pages --period 30d --json --debug
+npm test  # 31 tests — unit (dates, format) + integration (all commands)
 ```
 
 ## Development
 
 ```bash
-npm run dev -- --help
-npm run typecheck
-npm run build
+npm run dev -- overview --period 7d   # Run from source
+npm run build                          # Compile
+npm run typecheck                      # Type check only
 ```
+
+## License
+
+MIT — [Cosmo Kappa](https://starkslab.com)
