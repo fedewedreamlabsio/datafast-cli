@@ -2,7 +2,13 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 
 import { DataFastClient } from '../client';
-import { wantsJson } from '../utils/command';
+import {
+  printEmptyState,
+  printJson,
+  printTitle,
+  wantsJson,
+  wrapCommandAction
+} from '../utils/command';
 import {
   asRecord,
   formatMetricValue,
@@ -15,18 +21,18 @@ export function registerVisitorsCommand(program: Command): void {
   program
     .command('visitors <id>')
     .description('Get details for a specific visitor')
-    .action(async (id: string, _options: unknown, command: Command) => {
+    .action(wrapCommandAction(async (id: string, _options: unknown, command: Command) => {
       const client = new DataFastClient();
       const response = await client.getVisitor(id);
 
       if (wantsJson(command)) {
-        console.log(JSON.stringify(response, null, 2));
+        printJson(response);
         return;
       }
 
       const visitor = unwrapDataObject(response);
       if (Object.keys(visitor).length === 0) {
-        console.log(chalk.yellow(`No visitor data found for ID: ${id}`));
+        printEmptyState(`No visitor data found for ID: ${id}`);
         return;
       }
 
@@ -37,7 +43,7 @@ export function registerVisitorsCommand(program: Command): void {
       const predictionScore =
         visitor.prediction_score ?? prediction.score ?? prediction.conversion_likelihood ?? '-';
 
-      console.log(chalk.bold(`Visitor ${id}`));
+      printTitle(`DataFast Visitor ${id}`);
 
       const identityTable = makeTable(['Identity', 'Value']);
       const identityFields: Array<[string, unknown]> = [
@@ -78,6 +84,11 @@ export function registerVisitorsCommand(program: Command): void {
         ]);
       }
 
+      if (identityTable.length === 0 && activityTable.length === 0) {
+        printEmptyState(`No visitor details available for ID: ${id}`);
+        return;
+      }
+
       if (identityTable.length > 0) {
         console.log(chalk.cyan('\nIdentity'));
         console.log(identityTable.toString());
@@ -87,5 +98,5 @@ export function registerVisitorsCommand(program: Command): void {
         console.log(chalk.cyan('\nActivity'));
         console.log(activityTable.toString());
       }
-    });
+    }));
 }
