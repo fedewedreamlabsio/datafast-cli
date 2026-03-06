@@ -2,7 +2,13 @@ import chalk from 'chalk';
 import { Command, InvalidArgumentError } from 'commander';
 
 import { ApiError, DataFastClient } from '../client';
-import { wantsJson } from '../utils/command';
+import {
+  printEmptyState,
+  printJson,
+  printTitle,
+  wantsJson,
+  wrapCommandAction
+} from '../utils/command';
 import {
   DEFAULT_TIMEZONE,
   normalizePeriod,
@@ -91,7 +97,7 @@ export function registerTopCommand(program: Command): void {
     .option('--limit <n>', 'Maximum results', '10')
     .option('--timezone <tz>', 'IANA timezone', DEFAULT_TIMEZONE)
     .option('--debug', 'Include endpoint/query/raw response in output')
-    .action(async (positionalType: TopType | undefined, options: TopOptions, command: Command) => {
+    .action(wrapCommandAction(async (positionalType: TopType | undefined, options: TopOptions, command: Command) => {
       const type = positionalType ?? resolveTopType(options.type);
 
       const period = normalizePeriod(options.period, false);
@@ -145,22 +151,12 @@ export function registerTopCommand(program: Command): void {
         .slice(0, limit);
 
       if (wantsJson(command)) {
-        const jsonPayload: Record<string, unknown> = {
-          type,
-          period,
-          limit,
-          endpoint: config.endpoint,
-          items
-        };
-
         if (options.debug) {
-          jsonPayload.debug = {
-            query,
-            raw: response
-          };
+          console.error(chalk.dim(`[top:debug] endpoint=${config.endpoint}`));
+          console.error(chalk.dim(`[top:debug] query=${safeStringify(query)}`));
         }
 
-        console.log(JSON.stringify(jsonPayload, null, 2));
+        printJson(response);
         return;
       }
 
@@ -171,7 +167,7 @@ export function registerTopCommand(program: Command): void {
       }
 
       if (items.length === 0) {
-        console.log(chalk.yellow('No top results available for the selected period.'));
+        printEmptyState('No top results available for the selected period.');
         return;
       }
 
@@ -197,9 +193,9 @@ export function registerTopCommand(program: Command): void {
         table.push(cells);
       });
 
-      console.log(chalk.bold(`Top ${type} (${period})`));
+      printTitle(`DataFast Top ${titleCase(type)} (${period}, ${options.timezone})`);
       console.log(table.toString());
-    });
+    }));
 }
 
 function parseTopType(value: string): TopType {
@@ -279,4 +275,8 @@ function safeStringify(value: unknown): string {
   } catch {
     return '[unserializable]';
   }
+}
+
+function titleCase(value: string): string {
+  return value.replace(/\b\w/g, (char) => char.toUpperCase());
 }

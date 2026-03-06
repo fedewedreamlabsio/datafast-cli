@@ -2,7 +2,13 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 
 import { DataFastClient } from '../client';
-import { wantsJson } from '../utils/command';
+import {
+  printEmptyState,
+  printJson,
+  printTitle,
+  wantsJson,
+  wrapCommandAction
+} from '../utils/command';
 import { DEFAULT_TIMEZONE, normalizePeriod, parseCommaList, resolvePeriodRange } from '../utils/dates';
 import {
   formatMetricValue,
@@ -36,7 +42,7 @@ export function registerOverviewCommand(program: Command): void {
     .option('--period <period>', 'today|yesterday|7d|30d|90d|all', '30d')
     .option('--timezone <tz>', 'IANA timezone', DEFAULT_TIMEZONE)
     .option('--fields <list>', 'Comma-separated metrics list')
-    .action(async (options: OverviewOptions, command: Command) => {
+    .action(wrapCommandAction(async (options: OverviewOptions, command: Command) => {
       const period = normalizePeriod(options.period, true);
       const range = resolvePeriodRange(period, options.timezone);
       const fieldList = parseCommaList(options.fields);
@@ -50,7 +56,7 @@ export function registerOverviewCommand(program: Command): void {
       });
 
       if (wantsJson(command)) {
-        console.log(JSON.stringify(response, null, 2));
+        printJson(response);
         return;
       }
 
@@ -58,7 +64,7 @@ export function registerOverviewCommand(program: Command): void {
       const dataArr = Array.isArray(raw?.data) ? raw.data : [];
       const payload = (dataArr[0] && typeof dataArr[0] === 'object' ? dataArr[0] : unwrapDataObject(response)) as Record<string, unknown>;
       if (Object.keys(payload).length === 0) {
-        console.log(chalk.yellow('No overview data available for this period.'));
+        printEmptyState('No overview data available for this period.');
         return;
       }
 
@@ -82,11 +88,11 @@ export function registerOverviewCommand(program: Command): void {
       }
 
       if (table.length === 0) {
-        console.log(chalk.yellow('No overview metrics returned for your requested fields.'));
+        printEmptyState('No overview metrics returned for your requested fields.');
         return;
       }
 
-      console.log(chalk.bold(`DataFast Overview (${options.period}, ${options.timezone})`));
+      printTitle(`DataFast Overview (${period}, ${options.timezone})`);
       console.log(table.toString());
-    });
+    }));
 }

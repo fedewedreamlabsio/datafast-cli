@@ -2,7 +2,13 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 
 import { DataFastClient } from '../client';
-import { wantsJson } from '../utils/command';
+import {
+  printEmptyState,
+  printJson,
+  printTitle,
+  wantsJson,
+  wrapCommandAction
+} from '../utils/command';
 import {
   autoIntervalForPeriod,
   DEFAULT_TIMEZONE,
@@ -51,7 +57,7 @@ export function registerTimeseriesCommand(program: Command): void {
     .option('--utm-source <source>', 'Filter by UTM source')
     .option('--utm-medium <medium>', 'Filter by UTM medium')
     .option('--utm-campaign <campaign>', 'Filter by UTM campaign')
-    .action(async (options: TimeseriesOptions, command: Command) => {
+    .action(wrapCommandAction(async (options: TimeseriesOptions, command: Command) => {
       const period = normalizePeriod(options.period, false);
       const fields = parseCommaList(options.fields);
 
@@ -78,7 +84,7 @@ export function registerTimeseriesCommand(program: Command): void {
       });
 
       if (wantsJson(command)) {
-        console.log(JSON.stringify(response, null, 2));
+        printJson(response);
         return;
       }
 
@@ -86,7 +92,7 @@ export function registerTimeseriesCommand(program: Command): void {
       const rows = extractRows(response);
 
       if (rows.length === 0) {
-        console.log(chalk.yellow('No timeseries data found for the selected filters.'));
+        printEmptyState('No timeseries datapoints found for the selected filters.');
         return;
       }
 
@@ -110,11 +116,7 @@ export function registerTimeseriesCommand(program: Command): void {
         ]);
       }
 
-      console.log(
-        chalk.bold(
-          `DataFast Timeseries (${options.period}, ${interval}, ${options.timezone})`
-        )
-      );
+      printTitle(`DataFast Timeseries (${period}, ${interval}, ${options.timezone})`);
       console.log(table.toString());
 
       const numericFields = fields.filter((field) => field !== 'name');
@@ -141,5 +143,5 @@ export function registerTimeseriesCommand(program: Command): void {
       if (rows.length > rowLimit) {
         console.log(chalk.dim(`\nShowing last ${rowLimit} rows out of ${rows.length}.`));
       }
-    });
+    }));
 }
