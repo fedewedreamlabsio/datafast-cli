@@ -121,7 +121,12 @@ export class DataFastClient {
       const messageFromBody =
         parsedRecord.message ?? parsedRecord.error ?? parsedRecord.detail ?? response.statusText;
 
-      throw new ApiError(response.status, String(messageFromBody), parsedBody);
+      const messageStr =
+        typeof messageFromBody === 'string'
+          ? messageFromBody
+          : JSON.stringify(messageFromBody);
+
+      throw new ApiError(response.status, messageStr, parsedBody);
     }
 
     return parsedBody;
