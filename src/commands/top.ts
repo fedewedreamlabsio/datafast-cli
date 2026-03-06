@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { Command } from 'commander';
+import { Command, InvalidArgumentError } from 'commander';
 
 import { ApiError, DataFastClient } from '../client';
 import { wantsJson } from '../utils/command';
@@ -17,9 +17,10 @@ import {
 } from '../utils/format';
 
 type TopType = 'pages' | 'referrers' | 'countries' | 'devices';
+const TOP_TYPES = ['pages', 'referrers', 'countries', 'devices'] as const;
 
 type TopOptions = {
-  type: TopType;
+  type: string;
   period: string;
   limit: string;
   timezone: string;
@@ -84,16 +85,14 @@ export function registerTopCommand(program: Command): void {
   program
     .command('top')
     .description('Top pages, referrers, countries, devices')
+    .argument('[type]', 'pages|referrers|countries|devices', parseTopType)
     .option('--type <type>', 'pages|referrers|countries|devices', 'pages')
     .option('--period <period>', '7d|30d|90d', '30d')
     .option('--limit <n>', 'Maximum results', '10')
     .option('--timezone <tz>', 'IANA timezone', DEFAULT_TIMEZONE)
     .option('--debug', 'Include endpoint/query/raw response in output')
-    .action(async (options: TopOptions, command: Command) => {
-      const type = options.type;
-      if (!['pages', 'referrers', 'countries', 'devices'].includes(type)) {
-        throw new Error(`Unsupported top type: ${type}`);
-      }
+    .action(async (positionalType: TopType | undefined, options: TopOptions, command: Command) => {
+      const type = positionalType ?? resolveTopType(options.type);
 
       const period = normalizePeriod(options.period, false);
       if (!['7d', '30d', '90d'].includes(period)) {
@@ -201,6 +200,30 @@ export function registerTopCommand(program: Command): void {
       console.log(chalk.bold(`Top ${type} (${period})`));
       console.log(table.toString());
     });
+}
+
+function parseTopType(value: string): TopType {
+  if (isTopType(value)) {
+    return value;
+  }
+
+  throw new InvalidArgumentError(
+    `Invalid top type "${value}". Expected one of: ${TOP_TYPES.join(', ')}.`
+  );
+}
+
+function resolveTopType(value: string): TopType {
+  if (TOP_TYPES.includes(value as TopType)) {
+    return value as TopType;
+  }
+
+  throw new Error(
+    `Unsupported top type "${value}". Expected one of: ${TOP_TYPES.join(', ')}.`
+  );
+}
+
+function isTopType(value: string): value is TopType {
+  return TOP_TYPES.includes(value as TopType);
 }
 
 function aggregateRows(
