@@ -1,6 +1,6 @@
 {
-  "name": "@wedreamlabs/datafast-cli",
-  "version": "0.1.0",
+  "name": "datafast-cli",
+  "version": "1.0.0",
   "description": "CLI wrapper for the DataFast analytics API",
   "license": "MIT",
   "type": "commonjs",
