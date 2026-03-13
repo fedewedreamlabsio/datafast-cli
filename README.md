@@ -23,6 +23,10 @@ DataFast has a clean API. This wraps it so you can check your analytics from the
 
 We battle-tested this by pointing [MAF](https://github.com/fedewedreamlabsio/minimal-agent-framework) (our agent framework) at it and having it run a full site analysis autonomously. It found a bug. We fixed it. That's the point.
 
+Operator writeups:
+- [Datafast CLI for AI Agent Tools: Workflow, Artifacts, Handoffs](https://starkslab.com/notes/ai-developer-tools-datafast-cli-workflow)
+- [SEO CLI for AI Developer Tools: SERPs, Audits, Handoffs](https://starkslab.com/notes/ai-developer-tools-seo-cli-workflow)
+
 ## Install
 
 ```bash
