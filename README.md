@@ -17,29 +17,34 @@ DataFast Overview (7d, Europe/Rome)
 └──────────────────────┴────────────┴────────────┘
 ```
 
-## Why
+## A real run
 
-DataFast has a clean API. This wraps it so you can check your analytics from the terminal — or hand it to an AI agent as a tool.
+When I ran a site analysis with [Minimal Agent Framework](https://github.com/fedewedreamlabsio/minimal-agent-framework), the agent spotted a mismatch between the www and non-www versions of the site.
 
-We battle-tested this by pointing [MAF](https://github.com/fedewedreamlabsio/minimal-agent-framework) (our agent framework) at it and having it run a full site analysis autonomously. It found a bug. We fixed it. That's the point.
+Related field notes
 
-Operator writeups:
 - [Datafast CLI for AI Agent Tools: Workflow, Artifacts, Handoffs](https://starkslab.com/notes/ai-developer-tools-datafast-cli-workflow)
 - [SEO CLI for AI Developer Tools: SERPs, Audits, Handoffs](https://starkslab.com/notes/ai-developer-tools-seo-cli-workflow)
 
 ## Install
 
-```bash
-# Clone and link globally
-git clone https://github.com/fedewedreamlabsio/datafast-cli.git
-cd datafast-cli
-npm install && npm run build && npm link
+With Node.js 18 or later, install [`datafast-cli`](https://www.npmjs.com/package/datafast-cli) in a project. The command is called `datafast`. You can explore the help without a key.
+
+```sh
+npm install datafast-cli
+npx datafast --help
 ```
 
-Or run directly:
+After [setting up authentication](#auth), run `npx datafast overview --period 7d`. The examples below use the shorter `datafast` command, available after `npm install -g datafast-cli`.
 
-```bash
-npx @wedreamlabs/datafast-cli overview
+### Run from source
+
+```sh
+git clone https://github.com/fedewedreamlabsio/datafast-cli.git
+cd datafast-cli
+npm ci
+node dist/index.js --help
+npm test
 ```
 
 ## Auth
@@ -129,4 +134,4 @@ npm run typecheck                      # Type check only
 
 ## License
 
-MIT — [Cosmo Kappa](https://starkslab.com)
+[MIT](LICENSE)
